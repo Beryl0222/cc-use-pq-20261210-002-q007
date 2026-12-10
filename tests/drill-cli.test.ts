@@ -1,0 +1,43 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { execFileSync,spawnSync } from "node:child_process";
+import { rm,writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { fixture } from "./example.js";
+
+test("CLI rehearses absences, respects the shared window and refuses unknown groups",async t=>{
+  const loc=await fixture();
+  t.after(()=>rm(loc.folder,{recursive:true,force:true}));
+  const cmd=new URL("../src/cli.js",import.meta.url).pathname;
+  const scope=["--manifest",loc.manifest,"--policy",loc.policy,"--start","0","--end","50","--cutoff","25"];
+  const roster=async(name:string,value:unknown)=>{
+    const path=join(loc.folder,name+".json");
+    await writeFile(path,JSON.stringify(value));
+    return path;
+  };
+  const call=(input:string)=>spawnSync(process.execPath,[cmd,"drill",...scope,"--absences",input],{encoding:"utf8"});
+  const open=await roster("open",{absences:[{group:"North",windows:[[20,50]]}]});
+  const ready=call(open);
+  assert.equal(ready.status,0);
+  const body=JSON.parse(ready.stdout);
+  assert.deepEqual(body.line.best,{start:12,end:35});
+  assert.deepEqual(body.groups[0].line.shared,[{start:12,end:35}]);
+  const both=await roster("both",{absences:["East",{group:"North",windows:[[20,50]]}]});
+  const blocked=call(both);
+  assert.equal(blocked.status,2);
+  const short=JSON.parse(blocked.stdout);
+  assert.equal(short.line.best,null);
+  assert.deepEqual(short.line.shared,[]);
+  assert.deepEqual(short.blockers.map((row:{station:string})=>row.station),["River"]);
+  const none=await roster("none",[]);
+  const silent=call(none);
+  assert.equal(silent.status,0);
+  assert.deepEqual(JSON.parse(silent.stdout).groups,[]);
+  assert.deepEqual(JSON.parse(silent.stdout).line.best,{start:12,end:35});
+  const unknown=await roster("unknown",{absences:["Ghost"]});
+  const failed=call(unknown);
+  assert.equal(failed.status,1);
+  assert.match(failed.stderr,/authorized observer group/);
+  const preview=execFileSync(process.execPath,[cmd,"preview",...scope],{encoding:"utf8"});
+  assert.deepEqual(JSON.parse(preview).line.best,{start:12,end:35});
+});

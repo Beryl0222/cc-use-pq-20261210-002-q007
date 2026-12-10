@@ -5,6 +5,7 @@ import { cited,issue,verify } from "./reports/archive.js";
 import { compare } from "./reports/change.js";
 import { inspect,preview,stationStatus,trace } from "./reports/inspect.js";
 import { reserves } from "./reports/reserve.js";
+import { drill } from "./reports/drill.js";
 import { calendar } from "./reports/calendar.js";
 import { queue,receipt } from "./reports/handoff.js";
 import { continuity } from "./reports/continuity.js";
@@ -15,10 +16,11 @@ const schema={
   policy:{type:"string"}, manifest:{type:"string"}, start:{type:"string"},end:{type:"string"},
   cutoff:{type:"string"},name:{type:"string"},width:{type:"string",default:"65536"},
   applications:{type:"string"},publisher:{type:"string"},reviewer:{type:"string"},
+  absences:{type:"string"},
   station:{type:"string"},ref:{type:"string"},archive:{type:"string"},prior:{type:"string"},out:{type:"string"},
 } as const;
 type Choices=Partial<Record<keyof typeof schema,string>>;
-const operations=["preview","station","trace","issue","verify","original","compare","reserves","queue","receipt","calendar","continuity","table"];
+const operations=["preview","station","trace","issue","verify","original","compare","reserves","drill","queue","receipt","calendar","continuity","table"];
 
 function required(args:Choices,key:keyof Choices) {
   const value=args[key];
@@ -67,6 +69,11 @@ export async function start(input:string[]) {
   if (operation==="reserves") {
     print(reserves(view,view.asked));
     return 0;
+  }
+  if (operation==="drill") {
+    const result=drill(view,await readJSON(required(values,"absences")));
+    print(result);
+    return result.line.best ? 0:2;
   }
   if (operation==="queue") {
     print(queue(view,values.reviewer));
